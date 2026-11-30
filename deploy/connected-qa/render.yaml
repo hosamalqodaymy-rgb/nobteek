@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: nobteek-closed-pilot-20261201
+    runtime: docker
+    region: frankfurt
+    plan: free
+    branch: work/nobteek-closed-pilot-20261201
+    dockerContext: .
+    dockerfilePath: ./deploy/connected-qa/Dockerfile
+    healthCheckPath: /up
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NOBTEEK_QA_REQUIRE_MANAGED_DB
+        value: 'true'
+      - key: NOBTEEK_QA_DATABASE_URL
+        fromDatabase:
+          name: nobteek-closed-pilot-db-20261201
+          property: connectionString
+      - key: NOBTEEK_QA_KEY_MATERIAL
+        generateValue: true
+      - key: NOBTEEK_QA_ENTRY_CODE
+        sync: false
+      - key: NOBTEEK_BROWSER_PASSWORD
+        sync: false
+      - key: NOBTEEK_BROWSER_MFA_SECRET
+        sync: false
+      - key: NOBTEEK_QA_PATIENT_PASSWORD
+        sync: false
+
+databases:
+  - name: nobteek-closed-pilot-db-20261201
+    databaseName: nobteek_test_browser
+    postgresMajorVersion: '17'
+    region: frankfurt
+    plan: free
+    ipAllowList: []

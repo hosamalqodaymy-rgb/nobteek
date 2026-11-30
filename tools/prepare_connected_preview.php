@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 try {
+    $seedFoundationIfEmpty = true;
     require __DIR__.'/prepare_p12_browser.php';
 
     $patientPassword = getenv('NOBTEEK_QA_PATIENT_PASSWORD');
