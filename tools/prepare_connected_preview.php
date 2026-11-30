@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Database\Seeders\DhamarTrialSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
@@ -38,7 +40,7 @@ DB::transaction(function () use ($fixture): void {
         $middle = $starts->copy()->addHours(3);
         $ends = $middle->copy()->addHours(3);
         $current = DB::table('clinic_sessions')->where('id', $session)->lockForUpdate()->first();
-        if (\Carbon\CarbonImmutable::parse($current->ends_at)->isFuture()) {
+        if (CarbonImmutable::parse($current->ends_at)->isFuture()) {
             continue;
         }
         DB::table('clinic_sessions')->where('id', $session)->update(['starts_at' => $starts, 'ends_at' => $ends, 'state' => 'open']);
@@ -58,5 +60,7 @@ DB::transaction(function () use ($fixture): void {
         'reviewed_at' => $now, 'created_at' => $now, 'updated_at' => $now,
     ]);
 });
+
+app()->call([app(DhamarTrialSeeder::class), 'run']);
 
 echo "Nobteek connected QA seeded with synthetic accounts and availability.\n";

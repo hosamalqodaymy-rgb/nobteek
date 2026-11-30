@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\BookingGuests;
+use App\Services\DhamarTrialDirectory;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -103,18 +104,22 @@ class DhamarPreviewController extends Controller
         return response()->file($this->path($asset), ['Content-Type' => self::ASSETS[$asset]]);
     }
 
-    public function catalog(Request $request): JsonResponse
+    public function catalog(Request $request, DhamarTrialDirectory $trial): JsonResponse
     {
         $this->ensureTesting($request);
         $clinics = DB::table('clinics')
             ->where('operational_state', 'active')->whereNotNull('demo_code')
-            ->orderBy('display_name')->limit(100)->get(['id', 'display_name', 'city', 'address_landmark'])->keyBy('id');
+            ->orderBy('display_name')->get(['id', 'demo_code', 'display_name', 'city', 'address_landmark'])->keyBy('id');
         $staff = DB::table('doctors as d')->join('memberships as m', function ($join): void {
             $join->on('m.clinic_id', '=', 'd.clinic_id')->on('m.user_id', '=', 'd.user_id');
         })->join('users as u', 'u.id', '=', 'd.user_id')
             ->whereIn('d.clinic_id', $clinics->keys())->where('d.active', true)->where('m.active', true)
             ->where('m.role', 'doctor')->where('u.login_enabled', true)->where('u.access_suspended', false)
-            ->orderBy('d.display_name')->get(['d.id', 'd.clinic_id', 'd.display_name', 'd.specialty_optional']);
+            ->orderBy('d.display_name')->get(['d.id', 'd.demo_code', 'd.clinic_id', 'd.display_name', 'd.specialty_optional']);
+        $today = CarbonImmutable::now('Asia/Aden')->startOfDay();
+        $definitions = $clinics->contains(fn (object $clinic): bool => str_starts_with($clinic->demo_code, 'CLN-')) ? $trial->clinics() : [];
+        $trialProfiles = $definitions ? $trial->profiles() : [];
+        $trial->ensureWeek($staff, $trialProfiles, $today);
         $reservations = DB::table('bookings')
             ->whereIn('clinic_id', $clinics->keys())->whereIn('state', ['confirmed', 'fulfilled'])
             ->select('window_id')->selectRaw('COUNT(*) as used')->groupBy('window_id');
@@ -122,28 +127,34 @@ class DhamarPreviewController extends Controller
             ->join('clinic_sessions as s', 's.id', '=', 'w.session_id')
             ->leftJoinSub($reservations, 'r', 'r.window_id', '=', 'w.id')
             ->whereIn('s.doctor_id', $staff->pluck('id'))->whereIn('s.clinic_id', $clinics->keys())
-            ->where('w.ends_at', '>', now())->where('w.starts_at', '<', now()->addDays(7))
-            ->orderBy('w.starts_at')->limit(300)->get([
+            ->where('w.ends_at', '>', now())->where('w.starts_at', '<', $today->addWeek()->utc()->toIso8601String())
+            ->orderBy('w.starts_at')->orderBy('w.id')->get([
                 'w.id', 'w.clinic_id', 'w.starts_at', 'w.ends_at', 'w.capacity',
                 's.id as session_id', 's.doctor_id', 's.state', 'r.used',
             ]);
         $names = $staff->keyBy('id');
 
         return response()->json([
-            'clinics' => $clinics->map(function (object $clinic) use ($staff): array {
+            'clinics' => $clinics->map(function (object $clinic) use ($staff, $definitions, $trialProfiles): array {
+                $definition = $definitions[$clinic->demo_code] ?? null;
                 $providers = $staff->where('clinic_id', $clinic->id)->values();
-                $profiles = $providers->map(fn (object $doctor): array => [
-                    'name' => $doctor->display_name,
-                    'specialty' => in_array($doctor->specialty_optional, ['طب الأسرة', 'الطب العام', 'طب الأسنان', 'الأطفال'], true)
-                        ? ['طب الأسرة' => 'family', 'الطب العام' => 'general', 'طب الأسنان' => 'dentistry', 'الأطفال' => 'pediatrics'][$doctor->specialty_optional]
-                        : 'other',
-                    'hours' => [],
-                ]);
+                $profiles = $providers->map(function (object $doctor) use ($trialProfiles): array {
+                    $profile = $trialProfiles[$doctor->demo_code] ?? null;
+
+                    return [
+                        'name' => $doctor->display_name,
+                        'specialty' => $profile['specialty'] ?? (array_search($doctor->specialty_optional, DhamarTrialDirectory::SPECIALTIES, true) ?: 'other'),
+                        'hours' => $profile['hours'] ?? [],
+                    ];
+                });
 
                 return [
                     'name' => $clinic->display_name, 'area' => $clinic->city, 'address' => $clinic->address_landmark,
                     'doctors' => $providers->pluck('display_name')->all(), 'profiles' => $profiles->all(),
-                    'specialty' => $profiles->first()['specialty'] ?? 'other', 'specialties' => $profiles->pluck('specialty')->unique()->values()->all(),
+                    'specialty' => $definition['specialty'] ?? $profiles->first()['specialty'] ?? 'other',
+                    'specialties' => $definition['specialties'] ?? $profiles->pluck('specialty')->unique()->values()->all(),
+                    'photo' => $definition['photo'] ?? null, 'directoryCode' => $definition ? $clinic->demo_code : null,
+                    'listed' => ! $definitions || ! in_array($clinic->demo_code, ['CLINIC_A', 'CLINIC_B'], true),
                 ];
             })->all(),
             'windows' => $windows->map(function (object $row) use ($names): array {

@@ -108,7 +108,7 @@ function clinicPicture(entry, className = '') {
 }
 
 function practitionerAvatar(provider, clinicId = clinic) {
-  if (clinicId === 'CLN-001' && provider.name === demoDirectory['CLN-001'].doctors[0]) {
+  if ((catalog()[clinicId]?.directoryCode ?? clinicId) === 'CLN-001' && provider.name === demoDirectory['CLN-001'].doctors[0]) {
     return '<span class="discovery-avatar photo-avatar" role="img" aria-label="صورة توضيحية للممارس"></span>';
   }
   return `<span class="discovery-avatar" aria-hidden="true">${html(provider.name.trim().slice(0, 1))}</span>`;
@@ -130,8 +130,12 @@ try {
   }
 } catch { /* Discovery works without saved filters. */ }
 
+function listedClinics() {
+  return Object.entries(catalog()).filter(([, row]) => row.listed !== false);
+}
+
 function browseDirectory() {
-  const areaOptions = [...new Set(Object.values(catalog()).map(row => row.area))];
+  const areaOptions = [...new Set(listedClinics().map(([, row]) => row.area))];
   return `<div class="discovery">
     <label class="discovery-search"><span class="sr-only">ابحث باسم الطبيب أو التخصص أو العيادة</span>${discoverIcon('search')}
       <input id="directory-search" type="search" autocomplete="off" maxlength="80" value="${html(discoveryFilters.query)}" placeholder="ابحث باسم الطبيب أو التخصص أو العيادة"></label>
@@ -162,12 +166,11 @@ function discoveryResults() {
   const counts = previewSessionCounts();
   const openings = new Map();
   const todayDate = dateLocal(new Date());
-  const clinics = catalog();
   for (const row of visiblePreviewSessions()) {
     if ((today && row.date !== todayDate) || !canBookPreviewSession(row, counts)) continue;
     if (!openings.has(row.clinic)) openings.set(row.clinic, row);
   }
-  const matches = Object.entries(clinics).filter(([, row]) => {
+  const matches = listedClinics().filter(([, row]) => {
     const description = searchable([row.name, row.area, specialtyText(row), ...row.doctors].join(' '));
     return (!specialty || (row.specialties ?? [row.specialty]).includes(specialty))
       && (!area || row.area === area) && words.every(word => description.includes(word));
