@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Services\DhamarTrialDirectory;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -56,10 +57,32 @@ class DhamarTrialSeeder extends Seeder
             }
         }
         DB::transaction(function () use ($clinics, $users, $memberships, $doctors): void {
+            $this->refreshFoundationSessions(CarbonImmutable::now('Asia/Aden'));
             DB::table('clinics')->insertOrIgnore($clinics);
             DB::table('users')->insertOrIgnore($users);
             DB::table('memberships')->insertOrIgnore($memberships);
             DB::table('doctors')->insertOrIgnore($doctors);
         });
+    }
+
+    private function refreshFoundationSessions(CarbonImmutable $now): void
+    {
+        $start = $now->addMinutes(15);
+        if (! $start->isSameDay($start->addHours(6))) {
+            $start = $start->addDay()->startOfDay();
+        }
+        $middle = $start->addHours(3)->toIso8601String();
+        $end = $start->addHours(6)->toIso8601String();
+        $startAt = $start->toIso8601String();
+
+        foreach (['A', 'B'] as $letter) {
+            $updated = DB::table('clinic_sessions')->where('demo_code', 'SESSION_'.$letter)
+                ->where('ends_at', '<=', $now->toIso8601String())
+                ->update(['starts_at' => $startAt, 'ends_at' => $end, 'state' => 'open']);
+            if ($updated) {
+                DB::table('arrival_windows')->where('demo_code', 'W1_'.$letter)->update(['starts_at' => $startAt, 'ends_at' => $middle]);
+                DB::table('arrival_windows')->where('demo_code', 'W2_'.$letter)->update(['starts_at' => $middle, 'ends_at' => $end]);
+            }
+        }
     }
 }

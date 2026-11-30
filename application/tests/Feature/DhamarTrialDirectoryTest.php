@@ -47,6 +47,34 @@ class DhamarTrialDirectoryTest extends ClinicOperationsTestCase
         $this->assertCount(1008, $windows->pluck('id')->unique());
     }
 
+    public function test_startup_at_night_keeps_both_foundation_shifts_within_an_aden_day_and_preserves_them_on_retry(): void
+    {
+        foreach ([
+            ['2026-11-30T18:21:00Z', '2026-12-01T00:00:00+03:00'],
+            ['2026-11-30T20:59:00Z', '2026-12-01T00:00:00+03:00'],
+            ['2026-12-01T07:15:00Z', '2026-12-01T10:30:00+03:00'],
+            ['2026-12-02T20:59:00Z', '2026-12-03T00:14:00+03:00'],
+        ] as [$clock, $expectedStart]) {
+            $this->travelTo(CarbonImmutable::parse($clock));
+            $this->seed(DhamarTrialSeeder::class);
+            $start = CarbonImmutable::parse($expectedStart);
+            foreach (['A', 'B'] as $letter) {
+                $session = DB::table('clinic_sessions')->where('demo_code', 'SESSION_'.$letter)->firstOrFail();
+                $this->assertSame($expectedStart, CarbonImmutable::parse($session->starts_at)->toIso8601String());
+                $this->assertSame($start->addHours(6)->timestamp, CarbonImmutable::parse($session->ends_at)->timestamp);
+                $windows = DB::table('arrival_windows')->where('session_id', $session->id)->orderBy('starts_at')->get();
+                $this->assertCount(2, $windows);
+                foreach ($windows as $index => $window) {
+                    $this->assertSame($start->addHours(3 * $index)->timestamp, CarbonImmutable::parse($window->starts_at)->timestamp);
+                    $this->assertSame($start->addHours(3 * ($index + 1))->timestamp, CarbonImmutable::parse($window->ends_at)->timestamp);
+                }
+            }
+        }
+
+        $clinics = collect($this->getJson('/preview/dhamar/catalog')->assertOk()->json('clinics'));
+        $this->assertCount(40, $clinics->where('listed', true));
+    }
+
     public function test_two_clinics_accept_independent_requests_and_daily_rollover_preserves_bookings_and_closed_sessions(): void
     {
         $this->get('/preview/dhamar/index.html')->assertOk();
