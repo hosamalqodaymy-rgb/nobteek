@@ -103,6 +103,11 @@ class TicketLifecycleTest extends TicketTestCase
         $response = $this->ticket($secret)->assertOk()->assertJsonPath('booking_state', 'confirmed')->assertJsonPath('booking_version', 2)->assertJsonPath('session_state', 'scheduled');
         $this->assertTrue(CarbonImmutable::parse($response->json('window_starts_at'))->equalTo($window->starts_at));
         $this->assertTrue(CarbonImmutable::parse($response->json('window_ends_at'))->equalTo($window->ends_at));
+        $response->assertJsonMissingPath('doctor_name');
+        $this->getJson('/preview/dhamar/ticket', ['Authorization' => 'Bearer '.$secret])->assertOk()
+            ->assertJsonPath('doctor_name', DB::table('doctors')->where('id', $this->id('DR_C'))->value('display_name'))
+            ->assertJsonPath('window_starts_at', $response->json('window_starts_at'))
+            ->assertJsonPath('window_ends_at', $response->json('window_ends_at'));
         $expiry = DB::table('ticket_tokens')->where('digest', hash('sha256', $secret))->value('expires_at');
         $this->assertTrue(CarbonImmutable::parse($expiry)->equalTo('2026-11-09T17:00:00Z'));
         $this->ticket($expired)->assertNotFound();

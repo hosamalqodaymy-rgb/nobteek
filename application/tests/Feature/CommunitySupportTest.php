@@ -42,13 +42,24 @@ class CommunitySupportTest extends SecurityTestCase
 
         $this->get($path.'?code='.$code)->assertRedirect($gate);
         $this->getJson($origin.'/community/jobs')->assertForbidden();
+        $this->getJson($origin.'/preview/dhamar/ticket')->assertForbidden();
         $this->get($gate)->assertOk()->assertSee('رمز الوصول التجريبي');
         $this->postJson($gate, ['code' => 'wrong-code'])->assertUnprocessable();
         $cookie = $this->post($gate, ['code' => $code])->assertRedirect($path)->assertCookie('nobteek_preview_access')->getCookie('nobteek_preview_access', decrypt: false);
         $this->assertTrue($cookie->isSecure());
         $this->assertTrue($cookie->isHttpOnly());
         $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue())->get($path)->assertOk();
+        $this->withCredentials()->getJson($origin.'/preview/dhamar/ticket')->assertNotFound();
         $this->getJson($origin.'/v1/tickets/current')->assertNotFound();
+
+        for ($pageLoad = 0; $pageLoad < 10; $pageLoad++) {
+            $this->get($origin.'/preview/dhamar/connection.js')->assertOk();
+        }
+        $this->post($gate, ['code' => $code])->assertRedirect($path);
+        for ($attempt = 0; $attempt < 7; $attempt++) {
+            $this->postJson($gate, ['code' => 'wrong-code'])->assertUnprocessable();
+        }
+        $this->postJson($gate, ['code' => 'wrong-code'])->assertTooManyRequests();
     }
 
     private function communityUser(string $role): User

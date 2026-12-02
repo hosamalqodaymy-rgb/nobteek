@@ -183,6 +183,7 @@ const canViewBooking = (row, patient = activePatient()) => patient
   : !row.patientId && state.guestBookingIds.includes(row.id);
 const invoices = () => state.invoices.filter(row => row.clinic === clinic);
 const session = id => state.sessions.find(row => row.id === id);
+const bookingAppointment = row => row.currentAppointment ? { ...row.currentAppointment, clinic: row.clinic } : session(row.sessionId);
 const newId = prefix => prefix + '-' + now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
 
 function save() {
@@ -225,7 +226,7 @@ function sessionLabel(row) {
 }
 
 function bookingInfo(row, title = row.name) {
-  const schedule = session(row.sessionId);
+  const schedule = bookingAppointment(row);
   return `<div class="record-heading"><strong>${html(title)}</strong>${pill(visitLabels[row.status], visitTones[row.status])}</div>
     <p class="meta">${html(schedule ? sessionLabel(schedule) : '')}</p>
     <p class="meta">مرجع الحجز <bdi>${html(row.id)}</bdi></p>

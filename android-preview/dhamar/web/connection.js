@@ -76,6 +76,21 @@ const liveStateLabels = {
 const liveVisitLabels = {
   waiting: 'waiting', called: 'called', in_service: 'in_service', completed: 'completed', away: 'away', left: 'left',
 };
+const connectedWindowTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Aden', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function readConnectedAppointment(ticket) {
+  const starts = Date.parse(ticket.window_starts_at);
+  const ends = Date.parse(ticket.window_ends_at);
+  if (!Number.isFinite(starts) || !Number.isFinite(ends) || ends <= starts || typeof ticket.doctor_name !== 'string' || !ticket.doctor_name) {
+    throw new Error('invalid appointment details');
+  }
+  return {
+    doctor: ticket.doctor_name, date: dateLocal(new Date(starts)),
+    start: connectedWindowTime.format(starts), end: connectedWindowTime.format(ends),
+  };
+}
 
 function refreshConnectedDirectory() {
   if (!previewServer || !['directory', 'clinic', 'practitioner', 'slots'].includes(role)) return;
@@ -106,14 +121,15 @@ async function updateConnectedTickets() {
     const snapshot = await Promise.all(rows.map(async row => {
       try {
         const response = await fetch(previewServer.ticket, {
-          credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000),
+          credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000),
           headers: { Accept: 'application/json', Authorization: 'Bearer ' + ownTickets[row.id] },
         });
         if (!response.ok) throw new Error('ticket unavailable');
         const ticket = await response.json();
-        const status = liveVisitLabels[ticket.visit_state] ?? liveStateLabels[ticket.booking_state];
+        const bookingStatus = liveStateLabels[ticket.booking_state];
+        const status = bookingStatus === 'cancelled' ? bookingStatus : (liveVisitLabels[ticket.visit_state] ?? bookingStatus);
         if (!status) throw new Error('invalid ticket state');
-        return { row, status, ticket };
+        return { row, status, ticket, appointment: readConnectedAppointment(ticket) };
       } catch {
         connectionLost = true;
         return null;
@@ -123,12 +139,14 @@ async function updateConnectedTickets() {
     let changed = false;
     for (const result of snapshot) {
       if (!result) continue;
-      const { row, ticket, status } = result;
+      const { row, ticket, status, appointment } = result;
       const fields = {
-        status, ticket: ticket.ticket_number, waitingAhead: ticket.waiting_ahead, serverUpdatedAt: ticket.server_time,
+        status, ticket: status === 'cancelled' ? null : ticket.ticket_number,
+        waitingAhead: ticket.waiting_ahead, serverUpdatedAt: ticket.server_time,
       };
-      if (Object.entries(fields).some(([key, value]) => row[key] !== value)) {
-        Object.assign(row, fields);
+      if (Object.entries(fields).some(([key, value]) => row[key] !== value)
+        || Object.entries(appointment).some(([key, value]) => row.currentAppointment?.[key] !== value)) {
+        Object.assign(row, fields, { currentAppointment: appointment });
         changed = true;
       }
     }

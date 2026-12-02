@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\BookingGuests;
 use App\Services\DhamarTrialDirectory;
+use App\Services\TicketLinks;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -77,7 +78,7 @@ class DhamarPreviewController extends Controller
         $configuration = [
             'catalog' => route('dhamar.preview.catalog', absolute: false),
             'booking' => route('bookings.request', absolute: false),
-            'ticket' => route('public.ticket.current', absolute: false),
+            'ticket' => route('dhamar.preview.ticket', absolute: false),
             'workspace' => ! $request->user() && config('nobteek.community_enabled')
                 ? route('login', ['entry' => 'community'], absolute: false) : route('dashboard', absolute: false),
             'support' => config('nobteek.community_enabled') ? route('community.support', absolute: false) : null,
@@ -102,6 +103,14 @@ class DhamarPreviewController extends Controller
         abort_if($asset === 'index.html' || ! isset(self::ASSETS[$asset]), 404);
 
         return response()->file($this->path($asset), ['Content-Type' => self::ASSETS[$asset]]);
+    }
+
+    public function ticket(Request $request, TicketLinks $tickets): JsonResponse
+    {
+        $this->ensureTesting($request);
+        abort_if($request->query->count() !== 0, 422);
+
+        return response()->json($tickets->read($request->bearerToken() ?? '', includePractitioner: true));
     }
 
     public function catalog(Request $request, DhamarTrialDirectory $trial): JsonResponse

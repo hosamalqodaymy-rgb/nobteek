@@ -242,7 +242,7 @@ function readBooking(form, fields) {
 function patientFollowUp() {
   const row = currentBookingId ? ownedPreviewBooking(currentBookingId) : latestPatientBooking();
   if (!row) return card('متابعة الطلب', empty('لا يظهر هذا الطلب هنا', 'يمكنك متابعة حجوزات حسابك من «مواعيدي».'));
-  const schedule = session(row.sessionId);
+  const schedule = bookingAppointment(row);
   return (schedule ? appointmentSummary(schedule) : '')
     + card('حالة الطلب', `<div class="record-heading">${pill(visitLabels[row.status], visitTones[row.status])}</div>
       <p class="meta">مرجع الحجز <bdi>${html(row.id)}</bdi></p>
@@ -272,7 +272,7 @@ function canManagePreviewBooking(row) {
 function patientAppointment() {
   const row = ownedPreviewBooking(currentBookingId);
   if (!row) return card('الموعد غير متاح', '<p>افتح الموعد من قائمة «مواعيدي» في حسابك.</p>');
-  const schedule = session(row.sessionId);
+  const schedule = bookingAppointment(row);
   const controls = canManagePreviewBooking(row) ? card('إدارة الموعد', `<p class="meta">يمكن تغيير موعد التجربة أو إلغاؤه قبل الحضور. تراجع العيادة أي موعد بديل.</p>
     <div class="actions">${discoverButton('تغيير الموعد', patientBookingHash('change', row))}</div>
     <details class="manage-cancel"><summary>إلغاء الحجز</summary>

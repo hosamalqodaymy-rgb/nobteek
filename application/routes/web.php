@@ -29,10 +29,11 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Inertia\Inertia;
 
 Route::get('/qa-access', [DhamarPreviewController::class, 'qaAccess'])->name('dhamar.preview.access');
-Route::post('/qa-access', [DhamarPreviewController::class, 'enterQa'])->middleware('throttle:10,1')->name('dhamar.preview.enter');
+Route::post('/qa-access', [DhamarPreviewController::class, 'enterQa'])->middleware('throttle:10,1,nobteek-qa-access:')->name('dhamar.preview.enter');
 Route::prefix('preview/dhamar')->middleware('throttle:120,1')->group(function (): void {
     Route::get('/index.html', [DhamarPreviewController::class, 'show'])->name('dhamar.preview');
     Route::get('/catalog', [DhamarPreviewController::class, 'catalog'])->name('dhamar.preview.catalog');
+    Route::get('/ticket', [DhamarPreviewController::class, 'ticket'])->name('dhamar.preview.ticket');
     Route::get('/{asset}', [DhamarPreviewController::class, 'asset'])->where('asset', '.+')->name('dhamar.preview.asset');
 });
 

@@ -48,8 +48,8 @@ class TicketLinks
             ->whereRaw("s.ends_at + INTERVAL '48 hours' > ?", [$at]);
     }
 
-    /** @return array{booking_state:string,visit_state:?string,ticket_number:?int,waiting_ahead:?int,doctor_state:string,session_state:string,window_starts_at:string,window_ends_at:string,server_time:string,booking_version:int,visit_version:?int} */
-    public function read(string $secret): array
+    /** @return array{booking_state:string,visit_state:?string,ticket_number:?int,waiting_ahead:?int,doctor_state:string,session_state:string,window_starts_at:string,window_ends_at:string,server_time:string,booking_version:int,visit_version:?int,doctor_name?:string} */
+    public function read(string $secret, bool $includePractitioner = false): array
     {
         abort_unless(preg_match('/^[a-f0-9]{64}$/D', $secret), 404);
         $waiting = DB::table('visits as ahead')->selectRaw('count(*)')
@@ -61,7 +61,7 @@ class TicketLinks
             });
         $active = DB::table('visits as active')->select('active.state')->whereColumn('active.clinic_id', 's.clinic_id')
             ->whereColumn('active.doctor_id', 's.doctor_id')->whereIn('active.state', ['called', 'in_service'])->limit(1);
-        $record = $this->currentToken($secret)->join('arrival_windows as w', function (JoinClause $join): void {
+        $query = $this->currentToken($secret)->join('arrival_windows as w', function (JoinClause $join): void {
             $join->on('w.id', '=', 'b.window_id')->on('w.session_id', '=', 'b.session_id')->on('w.clinic_id', '=', 'b.clinic_id');
         })->leftJoin('visits as v', function (JoinClause $join): void {
             $join->on('v.id', '=', 'b.visit_id')->on('v.booking_id', '=', 'b.id')->on('v.clinic_id', '=', 'b.clinic_id')
@@ -69,10 +69,16 @@ class TicketLinks
         })->select(['b.state as booking_state', 'b.version as booking_version', 'b.visit_id as expected_visit_id', 'v.id as matched_visit_id',
             'v.state as visit_state', 'v.version as visit_version', 'v.ticket_number', 's.state as session_state',
             'w.starts_at as window_starts_at', 'w.ends_at as window_ends_at'])
-            ->selectSub($waiting, 'waiting_ahead')->selectSub($active, 'doctor_state')->first();
+            ->selectSub($waiting, 'waiting_ahead')->selectSub($active, 'doctor_state');
+        if ($includePractitioner) {
+            $query->join('doctors as d', function (JoinClause $join): void {
+                $join->on('d.id', '=', 's.doctor_id')->on('d.clinic_id', '=', 's.clinic_id');
+            })->addSelect('d.display_name as doctor_name');
+        }
+        $record = $query->first();
         abort_unless($record && ($record->expected_visit_id === null || $record->matched_visit_id !== null), 404);
 
-        return ['booking_state' => $record->booking_state, 'visit_state' => $record->visit_state,
+        $ticket = ['booking_state' => $record->booking_state, 'visit_state' => $record->visit_state,
             'ticket_number' => $record->ticket_number === null ? null : (int) $record->ticket_number,
             'waiting_ahead' => $record->visit_state === 'waiting' ? (int) $record->waiting_ahead : null,
             'doctor_state' => $record->doctor_state ?? 'available', 'session_state' => $record->session_state,
@@ -80,5 +86,7 @@ class TicketLinks
             'window_ends_at' => CarbonImmutable::parse($record->window_ends_at)->utc()->toIso8601String(),
             'server_time' => now()->utc()->toIso8601String(), 'booking_version' => (int) $record->booking_version,
             'visit_version' => $record->visit_version === null ? null : (int) $record->visit_version];
+
+        return $includePractitioner ? [...$ticket, 'doctor_name' => $record->doctor_name] : $ticket;
     }
 }
