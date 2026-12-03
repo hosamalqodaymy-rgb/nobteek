@@ -24,6 +24,24 @@ def wait_text(text):
 def tap(node):
     x1,y1,x2,y2=map(int,re.findall(r'\d+',node.attrib['bounds']))
     adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+
+def verify_candidate():
+    package = 'com.nobteek.dhamar.rc1'
+    activity = package + '/com.nobteek.dhamarbatch2.MainActivity'
+    assert adb('shell', 'getprop', 'ro.build.version.sdk').strip() == '36'
+    assert 'Success' in adb('install', str(out / 'Nobteek_RC1.apk'))
+    adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
+    adb('shell', 'wm', 'dismiss-keyguard')
+    for launch in ('first launch', 'relaunch'):
+        adb('shell', 'am', 'force-stop', package)
+        adb('shell', 'am', 'start', '-W', '-n', activity)
+        wait_text('فتح التجربة')
+        print(f'Android 16 {launch}: protected Nobteek entry opened.', flush=True)
+
+if sys.argv[1:] == ['dhamar-rc']:
+    verify_candidate()
+    sys.exit()
+
 report={'installed':False,'publicScreen':False,'staffScreen':False,'text200':False,'physicalPhoneTested':False,'scope':'Android emulator startup and local WebView rendering'}
 try:
     adb('install','-r',str(out/'Nobteek_P06_Interface_Test.apk'));report['installed']=True

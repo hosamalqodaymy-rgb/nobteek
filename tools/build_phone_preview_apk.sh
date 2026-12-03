@@ -3,27 +3,34 @@ set -euo pipefail
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
 sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 test -n "$sdk_root"
-build_tools="$sdk_root/build-tools/35.0.0"
-android_jar="$sdk_root/platforms/android-35/android.jar"
-test -f "$android_jar"
 variant="${NOBTEEK_APK_VARIANT:-p06}"
+sdk_platform=35
+build_tools_version=35.0.0
 case "$variant" in
   p06)
     manifest="$project_root/android-preview/AndroidManifest.xml"
     activity="$project_root/android-preview/src/com/nobteek/preview/MainActivity.java"
     name=Nobteek_P06_Interface_Test
     ;;
-  dhamar|dhamar-connected)
+  dhamar|dhamar-connected|dhamar-rc)
     manifest="$project_root/android-preview/dhamar/AndroidManifest.xml"
     activity="$project_root/android-preview/dhamar/MainActivity.java"
     name=Nobteek_Dhamar_Clinic_Batch2
     if [[ "$variant" == dhamar-connected ]]; then
       manifest="$project_root/android-preview/dhamar/AndroidManifest.connected.xml"
       name=Nobteek_Dhamar_Connected_QA
+    elif [[ "$variant" == dhamar-rc ]]; then
+      manifest="$project_root/android-preview/dhamar/AndroidManifest.candidate.xml"
+      name=Nobteek_RC1
+      sdk_platform=36
+      build_tools_version=36.0.0
     fi
     ;;
   *) echo "Unknown Android build variant: $variant" >&2; exit 1 ;;
 esac
+build_tools="$sdk_root/build-tools/$build_tools_version"
+android_jar="$sdk_root/platforms/android-$sdk_platform/android.jar"
+test -f "$android_jar"
 phone_build="$(mktemp -d "${RUNNER_TEMP:-/tmp}/nobteek-phone-$variant.XXXXXXXX")"
 trap 'rm -rf "$phone_build"' EXIT
 mkdir -p "$phone_build/res/drawable" "$phone_build/classes" "$phone_build/dex" "$phone_build/assets/web" "$project_root/dist-phone"
@@ -40,7 +47,7 @@ import re
 import sys
 
 origin = ""
-if sys.argv[2] == "dhamar-connected":
+if sys.argv[2] in ("dhamar-connected", "dhamar-rc"):
     origin = os.environ.get("NOBTEEK_TEST_ORIGIN", "")
     label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
     if not re.fullmatch(rf"https://(?:{label}\.)+[a-z][a-z0-9-]{{1,62}}", origin):
@@ -90,6 +97,7 @@ keytool -genkeypair -noprompt -alias preview -keyalg RSA -keysize 2048 -validity
 apk="$project_root/dist-phone/$name.apk"
 "$build_tools/apksigner" sign --ks "$phone_build/preview.p12" --ks-key-alias preview --ks-pass env:NOBTEEK_APK_KEYSTORE_PASSWORD --key-pass env:NOBTEEK_APK_KEYSTORE_PASSWORD --out "$apk" "$phone_build/aligned.apk"
 "$build_tools/apksigner" verify --verbose --print-certs "$apk" > "$project_root/dist-phone/APK_SIGNATURE.txt"
+"$build_tools/zipalign" -c 4 "$apk"
 "$build_tools/aapt" dump badging "$apk" > "$project_root/dist-phone/APK_MANIFEST.txt"
 sha256sum "$apk" > "$project_root/dist-phone/APK_SHA256.txt"
 rm -f "$phone_build/preview.p12"
