@@ -1,0 +1,30 @@
+previews:
+  generation: 'off'
+
+services:
+  - type: web
+    name: nobteek-launch-pilot-20261205
+    runtime: docker
+    region: frankfurt
+    plan: free
+    branch: work/nobteek-launch-prep-20261204
+    dockerContext: .
+    dockerfilePath: ./deploy/connected-qa/Dockerfile
+    dockerCommand: bash /usr/local/bin/nobteek-launch-start
+    healthCheckPath: /up
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: DB_URL
+        fromDatabase:
+          name: nobteek-launch-pilot-db-20261205
+          property: connectionString
+      - key: NOBTEEK_LAUNCH_KEY_MATERIAL
+        generateValue: true
+
+databases:
+  - name: nobteek-launch-pilot-db-20261205
+    databaseName: nobteek_launch_pilot
+    postgresMajorVersion: '17'
+    region: frankfurt
+    plan: free
+    ipAllowList: []

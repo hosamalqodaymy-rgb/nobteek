@@ -26,5 +26,6 @@ RUN COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-interaction --pref
     && chown -R www-data:www-data storage bootstrap/cache
 COPY deploy/connected-qa/apache.conf /etc/apache2/sites-available/000-default.conf
 COPY deploy/connected-qa/start.sh /usr/local/bin/nobteek-connected-start
+COPY deploy/launch-pilot/start.sh /usr/local/bin/nobteek-launch-start
 EXPOSE 10000
 CMD ["bash", "/usr/local/bin/nobteek-connected-start"]
