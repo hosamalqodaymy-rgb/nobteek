@@ -35,7 +35,7 @@ public final class MainActivity extends Activity {
     private static final String PREFIX = "/assets/web/";
     private static final String INDEX = "https://" + HOST + PREFIX + "index.html";
     private static final Uri CONNECTED_ORIGIN = DhamarBuild.CONNECTED_ORIGIN.isEmpty() ? null : Uri.parse(DhamarBuild.CONNECTED_ORIGIN);
-    private static final String CONNECTED_ENTRY = DhamarBuild.CONNECTED_ORIGIN + "/preview/dhamar/index.html";
+    private static final String CONNECTED_ENTRY = DhamarBuild.CONNECTED_ORIGIN + DhamarBuild.CONNECTED_ENTRY_PATH;
     private static final int FILE_REQUEST = 19;
     private WebView web;
     private ValueCallback<Uri[]> fileChooser;
@@ -86,7 +86,20 @@ public final class MainActivity extends Activity {
         settings.setBlockNetworkLoads(CONNECTED_ORIGIN == null);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (CONNECTED_ORIGIN != null) return !isConnectedOrigin(request.getUrl());
+                if (CONNECTED_ORIGIN != null) {
+                    Uri destination = request.getUrl();
+                    String phone = "tel".equals(destination.getScheme()) ? destination.getSchemeSpecificPart() : null;
+                    if (DhamarBuild.CONNECTED_ENTRY_PATH.equals("/clinics") && request.isForMainFrame() && request.hasGesture()
+                        && phone != null && phone.matches("\\+9677[0-9]{8}")) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_DIAL, destination));
+                        } catch (ActivityNotFoundException ignored) {
+                            // The clinic number remains visible on the page.
+                        }
+                        return true;
+                    }
+                    return !isConnectedOrigin(destination);
+                }
                 String url = request.getUrl().toString();
                 return !INDEX.equals(url) && !url.startsWith(INDEX + "#");
             }
@@ -181,7 +194,7 @@ public final class MainActivity extends Activity {
         notice.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         TextView message = new TextView(this);
-        message.setText("تعذّر الاتصال بخادم نوبتيك التجريبي. تحقق من الاتصال ثم أعد المحاولة.");
+        message.setText("تعذّر الاتصال بنوبتيك. تحقق من الاتصال ثم أعد المحاولة.");
         message.setTextSize(18);
         message.setGravity(Gravity.CENTER);
         notice.addView(message);

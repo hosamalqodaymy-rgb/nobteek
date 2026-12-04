@@ -18,7 +18,7 @@ class BookingCommands
 {
     public const REASONS = ['booking_reviewed', 'capacity_full', 'patient_request', 'clinic_unavailable', 'duplicate_request', 'contact_unreachable', 'schedule_change', 'entered_in_error'];
 
-    public function __construct(private ClinicAuthority $authority, private BookingGuests $guests, private TicketLinks $tickets) {}
+    public function __construct(private ClinicAuthority $authority, private BookingGuests $guests, private TicketLinks $tickets, private GuestPhoneVerification $phoneVerification) {}
 
     private function expectedVersion(Request $request): int
     {
@@ -156,6 +156,9 @@ class BookingCommands
             $session = $this->session($data['session_id'], $actor['clinic']);
             if ($previous = $this->replay($session->clinic_id, $actor, $key, $fingerprint)) {
                 return $previous;
+            }
+            if ($actor['kind'] === 'guest') {
+                $this->phoneVerification->requireForBooking($actor['id'], $session->clinic_id, $data['contact_phone']);
             }
             app(ClinicBilling::class)->requireNewIntake($session->clinic_id);
             $this->available($session, $data['window_id'], false);

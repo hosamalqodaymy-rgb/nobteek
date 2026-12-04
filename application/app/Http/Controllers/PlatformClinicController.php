@@ -20,9 +20,24 @@ class PlatformClinicController extends Controller
         abort_unless($request->user()->platform_role === 'platform_admin', 403);
         $clinics = Clinic::orderByDesc('created_at')->simplePaginate(30);
         $items = $clinics->getCollection()->map(fn (Clinic $clinic) => ['id' => $clinic->id, 'display_name' => $clinic->display_name, 'city' => $clinic->city,
+            'address_landmark' => $clinic->address_landmark, 'contact_phone' => $clinic->contact_phone, 'version' => $clinic->version,
+            'directory_visible' => $clinic->directory_approved_at !== null,
+            'directory_url' => $clinic->demo_code === null && $clinic->operational_state === 'active' ? route('platform.clinic.directory', $clinic->id) : null,
             'owner_username' => DB::table('memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.clinic_id', $clinic->id)->where('m.role', 'owner')->where('m.active', true)->value('u.username')]);
 
         return Inertia::render('PlatformClinics', ['clinics' => $items, 'pagination' => ['previous' => $clinics->previousPageUrl(), 'next' => $clinics->nextPageUrl()]]);
+    }
+
+    public function directory(Request $request, string $clinic, ClinicAdministration $administration): RedirectResponse|JsonResponse
+    {
+        abort_unless($request->user()->platform_role === 'platform_admin', 403);
+        $data = $request->validate(['published' => ['required', 'boolean'], 'version' => ['required', 'integer', 'min:1']]);
+        $administration->publishDirectoryEntry($request, $clinic, (bool) $data['published'], (int) $data['version']);
+        if ($request->expectsJson()) {
+            return response()->json(['published' => (bool) $data['published']]);
+        }
+
+        return to_route('platform.clinics')->with('status', $data['published'] ? 'اعتُمدت بيانات العيادة للدليل العام.' : 'أُخفيت العيادة من الدليل العام.');
     }
 
     public static function clinicRules(): array

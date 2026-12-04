@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\PublicClinics;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -58,8 +59,10 @@ class HandleInertiaRequests extends Middleware
     {
         Inertia::encryptHistory();
 
-        if ($request->routeIs('public.booking', 'public.ticket', 'public.help', 'public.privacy', 'waiting.index')) {
+        $directoryUrl = PublicClinics::enabled() ? route('public.clinics') : null;
+        if ($request->routeIs('public.clinics', 'public.booking', 'public.ticket', 'public.help', 'public.privacy', 'waiting.index')) {
             return [
+                'publicDirectoryUrl' => $directoryUrl,
                 'brand' => ['name' => config('nobteek.brand.nameAr'), 'tagline' => config('nobteek.brand.tagline')],
                 'links' => collect(['welcome', 'login', 'public.help', 'public.privacy', 'public.ticket'])->mapWithKeys(fn ($name) => [$name => route($name)])->all(),
             ];
@@ -67,6 +70,7 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
+            'publicDirectoryUrl' => $directoryUrl,
             'auth' => $request->user() ? ['display_name' => $request->user()->display_name, 'username' => $request->user()->username, 'platform_admin' => $request->user()->platform_role === 'platform_admin'] : null,
             'links' => collect(['welcome', 'login', 'challenge', 'recovery', 'account.access', 'security', 'logout', 'dashboard', 'clinic.select', 'team', 'team.create', 'platform', 'mfa.start', 'mfa.confirm', 'recovery.rotate', 'password.change', 'account.confirm', 'platform.clinics', 'platform.clinic.create', 'clinic.settings', 'clinic.settings.update', 'clinic.doctor.create', 'operations.index', 'outage.index', 'outage.status', 'operations.export', 'operations.simulate', 'operations.support', 'platform.operations', 'sessions.index', 'sessions.create', 'bookings.index', 'bookings.request', 'reception.index', 'doctor.index', 'public.help', 'public.privacy', 'public.ticket'])->mapWithKeys(fn ($name) => [$name => route($name)])->all(),
             'billing_link' => config('nobteek.billing.enabled') ? route('billing.index') : null,

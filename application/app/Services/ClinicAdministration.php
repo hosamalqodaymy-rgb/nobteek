@@ -38,6 +38,24 @@ class ClinicAdministration
         }
     }
 
+    public function publishDirectoryEntry(Request $request, string $id, bool $published, int $version): void
+    {
+        DB::transaction(function () use ($request, $id, $published, $version): void {
+            $actor = $this->authority->platform($request);
+            $clinic = Clinic::whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_if($published && ($clinic->demo_code !== null || $clinic->operational_state !== 'active'), 404);
+            if ($clinic->version !== $version) {
+                throw ValidationException::withMessages(['version' => 'تغيرت بيانات العيادة. حدّث الصفحة وراجعها قبل اعتماد ظهورها.']);
+            }
+            if ($published === ($clinic->directory_approved_at !== null)) {
+                return;
+            }
+            $clinic->forceFill(['directory_approved_at' => $published ? now() : null, 'version' => $version + 1])->save();
+            $this->securityAudit->record('clinic_directory_visibility_changed', $actor->id, clinic: $clinic->id, request: $request,
+                context: ['result' => $published ? 'visible' : 'hidden']);
+        }, 3);
+    }
+
     public function updateClinic(Request $request, array $data): Clinic
     {
         return DB::transaction(function () use ($request, $data): Clinic {
@@ -47,6 +65,9 @@ class ClinicAdministration
                 throw ValidationException::withMessages(['version' => 'تغيرت معلومات العيادة. حدث الصفحة قبل الحفظ.']);
             }
             $clinic->fill(array_intersect_key($data, array_flip(['display_name', 'city', 'address_landmark', 'contact_phone'])));
+            if ($clinic->isDirty() && $clinic->directory_approved_at !== null) {
+                $clinic->directory_approved_at = null;
+            }
             $fields = array_keys($clinic->getDirty());
             $clinic->version++;
             $clinic->save();

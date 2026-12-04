@@ -22,6 +22,12 @@ return [
         'key' => env('RESEND_API_KEY'),
     ],
 
+    'twilio_verify' => [
+        'service_sid' => env('TWILIO_VERIFY_SERVICE_SID'),
+        'key_sid' => env('TWILIO_VERIFY_KEY_SID'),
+        'key_secret' => env('TWILIO_VERIFY_KEY_SECRET'),
+    ],
+
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),

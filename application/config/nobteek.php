@@ -28,6 +28,7 @@ return [
     'external_payments' => false,
     'paid_messaging' => false,
     'real_patient_data' => false,
-    'intake_enabled' => false,
+    'intake_enabled' => env('NOBTEEK_PUBLIC_INTAKE', false),
+    'public_directory_enabled' => env('NOBTEEK_PUBLIC_DIRECTORY', false),
     'demo_seed_enabled' => env('NOBTEEK_DEMO_SEED', false),
 ];

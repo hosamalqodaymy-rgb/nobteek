@@ -37,7 +37,10 @@ Route::prefix('preview/dhamar')->middleware('throttle:120,1')->group(function ()
     Route::get('/{asset}', [DhamarPreviewController::class, 'asset'])->where('asset', '.+')->name('dhamar.preview.asset');
 });
 
+Route::get('/clinics', [PublicBookingController::class, 'directory'])->middleware('throttle:120,1')->name('public.clinics');
 Route::get('/clinics/{clinic}/book', [PublicBookingController::class, 'show'])->whereUuid('clinic')->middleware('throttle:120,1')->name('public.booking');
+Route::post('/clinics/{clinic}/phone/start', [PublicBookingController::class, 'startPhone'])->whereUuid('clinic')->middleware('throttle:12,1,nobteek-phone-send:')->name('public.phone.start');
+Route::post('/clinics/{clinic}/phone/check', [PublicBookingController::class, 'checkPhone'])->whereUuid('clinic')->middleware('throttle:20,1,nobteek-phone-check:')->name('public.phone.check');
 Route::post('/v1/booking-requests', [BookingController::class, 'create'])->middleware([ResolveBookingActor::class, 'throttle:30,1'])->name('bookings.request');
 Route::get('/ticket', [TicketController::class, 'show'])->name('public.ticket');
 Route::get('/help', [TicketController::class, 'help'])->name('public.help');
@@ -84,6 +87,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/platform/operations', [PlatformOperationsController::class, 'index'])->name('platform.operations');
         Route::post('/platform/support/{support}/resolve', [PlatformOperationsController::class, 'resolve'])->whereUuid('support')->name('platform.support.resolve');
         Route::post('/platform/clinics', [PlatformClinicController::class, 'create'])->name('platform.clinic.create')->middleware('throttle:10,1');
+        Route::post('/platform/clinics/{clinic}/directory', [PlatformClinicController::class, 'directory'])->whereUuid('clinic')->middleware('throttle:30,1')->name('platform.clinic.directory');
         Route::get('/platform/billing', [BillingController::class, 'platformPage'])->name('platform.billing');
         Route::post('/platform/billing/plans', [BillingController::class, 'plan'])->middleware('throttle:30,1')->name('platform.billing.plan');
         Route::post('/platform/billing/trials', [BillingController::class, 'trial'])->middleware('throttle:30,1')->name('platform.billing.trial');
